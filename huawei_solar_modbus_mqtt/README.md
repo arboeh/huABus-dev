@@ -1,17 +1,10 @@
 # 🌞⚡huABus - Huawei Solar Modbus via MQTT
 
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5?logo=home-assistant)](https://www.home-assistant.io/)
-[![release](https://img.shields.io/github/v/release/arboeh/huABus?display_name=tag)](https://github.com/arboeh/huABus/releases/latest)
 [![Tests](https://github.com/arboeh/huABus/actions/workflows/ci.yaml/badge.svg)](https://github.com/arboeh/huABus/actions/workflows/ci.yaml)
+[![CodeQL](https://github.com/arboeh/huABus/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/arboeh/huABus/security/code-scanning)
 [![codecov](https://codecov.io/gh/arboeh/huABus/branch/main/graph/badge.svg)](https://codecov.io/gh/arboeh/huABus)
-[![Security](https://img.shields.io/badge/Security-Policy-blue?logo=github)](https://github.com/arboeh/huABus/blob/main/SECURITY.md)  
-[![maintained](https://img.shields.io/maintenance/yes/2026)](https://github.com/arboeh/huABus/graphs/commit-activity)
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://github.com/arboeh/huABus/blob/main/LICENSE)  
-[![aarch64](https://img.shields.io/badge/aarch64-yes-green.svg)](https://github.com/arboeh/huABus)
-[![amd64](https://img.shields.io/badge/amd64-yes-green.svg)](https://github.com/arboeh/huABus)
-[![armhf](https://img.shields.io/badge/armhf-yes-green.svg)](https://github.com/arboeh/huABus)
-[![armv7](https://img.shields.io/badge/armv7-yes-green.svg)](https://github.com/arboeh/huABus)
-[![i386](https://img.shields.io/badge/i386-yes-green.svg)](https://github.com/arboeh/huABus)
+[![release](https://img.shields.io/github/v/release/arboeh/huABus?display_name=tag)](https://github.com/arboeh/huABus/releases/latest)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://github.com/arboeh/huABus/blob/main/LICENSE)
 
 > This is the **huABus** Home Assistant App. Please refer to the  
 > [GitHub Repository](https://github.com/arboeh/huABus) for full documentation,  
@@ -44,3 +37,8 @@ with automatic Home Assistant discovery.
 ## License
 
 huABus is licensed under AGPL-3.0-only ([LICENSE](https://github.com/arboeh/huABus/blob/main/LICENSE)). Versions up to and including 1.13.0 were MIT. The name "huABus" and the AB logo are not covered by the license grant ([NOTICE](https://github.com/arboeh/huABus/blob/main/NOTICE)).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arboeh/huABus/main/images/logo-dark.svg">
+  <img alt="AB logo" src="https://raw.githubusercontent.com/arboeh/huABus/main/images/logo-light.svg" height="64">
+</picture>
