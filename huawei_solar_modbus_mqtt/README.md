@@ -20,7 +20,7 @@ with automatic Home Assistant discovery.
 
 ## Features
 
-- **Batch Reading Mode** — reduces cycle time by up to 75% on high-latency networks
+- **Batch Reading Mode** (optional) — up to 75% faster Modbus cycles on high-latency networks, automatic fallback to sequential mode
 - **66 Essential Registers** for complete inverter monitoring
 - **Automatic Slave ID Detection** — tries common values (1, 2, 100) automatically
 - **Total Increasing Filter** — prevents false counter resets, active from first cycle
@@ -29,8 +29,7 @@ with automatic Home Assistant discovery.
 - **MQTT Auto-Discovery** — all entities appear automatically under a single device
 - **Auto MQTT credentials** — uses Home Assistant MQTT Service by default
 - **Derived values and bridge diagnostics** — house consumption, autarky, self-consumption, PV power per string, battery charge/discharge split; diagnostic entities for errors, cycle time, uptime and batch mode
-- **Comprehensive test suite** — 93% coverage with unit, integration, and E2E tests
-- **Batch Reading Mode** (optional) — up to 75% faster Modbus cycles with automatic fallback to sequential mode
+- **Comprehensive test suite** — 500+ unit, integration, and E2E tests
 - **Multi-architecture support** (aarch64, amd64, armhf, armv7, i386)
 - **Performance**: ~2-5s read cycle, configurable poll interval (30-60s recommended)
 
