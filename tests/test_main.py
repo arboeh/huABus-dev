@@ -848,6 +848,156 @@ class TestMainOnce:
 
 
 # ---------------------------------------------------------------------------
+# TestIncompleteReadHandling (Issue #52)
+# ---------------------------------------------------------------------------
+
+
+FULL_READ = {"reg1": 1, "reg2": 2, "reg3": 3}
+PARTIAL_READ = {"reg1": 1}
+
+
+def _cycle_mocks(read_side_effect):
+    """Patches für main_once() mit Lese-Ergebnissen je Zyklus, Transform/Publish gemockt."""
+    return (
+        patch("bridge.main.read_registers", side_effect=read_side_effect),
+        patch("bridge.main.transform_data", return_value={"power_active": 1}),
+        patch("bridge.main.publish_data", new_callable=AsyncMock),
+        patch("bridge.main.log_cycle_summary"),
+    )
+
+
+class TestIncompleteReadHandling:
+    """main_once() verwirft Zyklen, in denen bisher gelesene Register fehlen."""
+
+    @pytest.mark.asyncio
+    async def test_cycle_with_missing_seen_register_is_discarded(self, mock_client, mock_config):
+        """Fehlt ein bekanntes Register: kein Publish, Ergebnis False, last_success bleibt."""
+        read, transform, publish, summary = _cycle_mocks([FULL_READ, PARTIAL_READ])
+        with read, transform, publish as mock_publish, summary:
+            assert await main_once(mock_client, mock_config, 1) is True
+            last_success = main_module._state.last_success
+            assert await main_once(mock_client, mock_config, 2) is False
+
+        assert mock_publish.await_count == 1
+        assert main_module._state.last_success == last_success
+
+    @pytest.mark.asyncio
+    async def test_discarded_cycle_rebuilds_the_connection(self, mock_client, mock_config):
+        """Nach dem verworfenen Zyklus wird die TCP-Verbindung neu aufgebaut."""
+        read, transform, publish, summary = _cycle_mocks([FULL_READ, PARTIAL_READ])
+        with read, transform, publish, summary:
+            await main_once(mock_client, mock_config, 1)
+            mock_client.disconnect.assert_not_called()
+            await main_once(mock_client, mock_config, 2)
+
+        mock_client.disconnect.assert_awaited_once()
+        mock_client.connect.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_discarded_cycle_logs_missing_registers(self, mock_client, mock_config, caplog):
+        caplog.set_level(logging.WARNING)
+        read, transform, publish, summary = _cycle_mocks([FULL_READ, PARTIAL_READ])
+        with read, transform, publish, summary:
+            await main_once(mock_client, mock_config, 1)
+            await main_once(mock_client, mock_config, 2)
+
+        assert "Incomplete read" in caplog.text
+        assert "reg2" in caplog.text
+        assert "reg3" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_registers_never_read_do_not_block(self, mock_client, mock_config):
+        """Modelle ohne Batterie/Zähler: Register, die nie antworteten, verwerfen nichts."""
+        read, transform, publish, summary = _cycle_mocks([PARTIAL_READ, PARTIAL_READ, PARTIAL_READ])
+        with read, transform, publish as mock_publish, summary:
+            results = [await main_once(mock_client, mock_config, n) for n in (1, 2, 3)]
+
+        assert results == [True, True, True]
+        assert mock_publish.await_count == 3
+        mock_client.disconnect.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_late_register_is_added_to_comparison_set(self, mock_client, mock_config):
+        """Ein Register, das erst später antwortet, zählt ab dann zur Vergleichsmenge."""
+        read, transform, publish, summary = _cycle_mocks([PARTIAL_READ, FULL_READ, PARTIAL_READ])
+        with read, transform, publish, summary:
+            results = [await main_once(mock_client, mock_config, n) for n in (1, 2, 3)]
+
+        assert results == [True, True, False]
+
+    @pytest.mark.asyncio
+    async def test_complete_cycle_resets_the_discard_counter(self, mock_client, mock_config):
+        read, transform, publish, summary = _cycle_mocks([FULL_READ, PARTIAL_READ, FULL_READ])
+        with read, transform, publish, summary:
+            for n in (1, 2, 3):
+                await main_once(mock_client, mock_config, n)
+
+        assert main_module._state.incomplete_cycles == 0
+
+    @pytest.mark.asyncio
+    async def test_register_gone_for_good_is_accepted_after_max_discarded_cycles(self, mock_client, mock_config):
+        """Bleibt das Register weg, blockiert die Bridge nicht dauerhaft."""
+        limit = main_module.MAX_INCOMPLETE_CYCLES
+        read, transform, publish, summary = _cycle_mocks([FULL_READ] + [PARTIAL_READ] * (limit + 2))
+        with read, transform, publish as mock_publish, summary:
+            results = [await main_once(mock_client, mock_config, n) for n in range(1, limit + 4)]
+
+        assert results == [True] + [False] * limit + [True, True]
+        assert mock_publish.await_count == 3
+        assert mock_client.disconnect.await_count == limit
+        assert main_module._state.seen_registers == frozenset(PARTIAL_READ)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error", [ModbusConnectionError("refused"), TimeoutError(), OSError("unreachable")])
+    async def test_failed_reconnect_is_not_fatal(self, mock_client, mock_config, error):
+        """Scheitert der Neuaufbau, bleibt der Zyklus verworfen, ohne Exception."""
+        mock_client.connect.side_effect = error
+        read, transform, publish, summary = _cycle_mocks([FULL_READ, PARTIAL_READ])
+        with read, transform, publish, summary:
+            await main_once(mock_client, mock_config, 1)
+            assert await main_once(mock_client, mock_config, 2) is False
+
+    def test_reset_state_clears_incomplete_read_tracking(self):
+        main_module._state.seen_registers = frozenset({"reg1"})
+        main_module._state.incomplete_cycles = 2
+
+        reset_state()
+
+        assert main_module._state.seen_registers == frozenset()
+        assert main_module._state.incomplete_cycles == 0
+
+
+class TestErrorResetKeepsFilterBaseline:
+    """Verbindungsfehler setzen den Filter zurück, behalten aber die Baseline (Issue #52)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [TimeoutError(), ConnectionRefusedError(), ReadException("modbus")],
+    )
+    async def test_error_reset_keeps_last_values(self, mock_config, error):
+        instance = main_module.get_filter()
+        instance.filter({"energy_grid_exported": 5000.0})
+
+        with patch("asyncio.sleep", new_callable=AsyncMock):
+            handled = await main_module._maybe_reset_on_error(error, mock_config)
+
+        assert handled is True
+        assert instance._last_values["energy_grid_exported"] == 5000.0
+
+    @pytest.mark.asyncio
+    async def test_error_reset_calls_reset_filter_with_keep_baseline(self, mock_client, mock_config):
+        with (
+            patch("bridge.main.main_once", side_effect=TimeoutError()),
+            patch("bridge.main.reset_filter") as mock_reset_filter,
+            patch("asyncio.sleep", new_callable=AsyncMock),
+        ):
+            await run_main_cycle(mock_client, mock_config, 1)
+
+        mock_reset_filter.assert_called_once_with(keep_baseline=True)
+
+
+# ---------------------------------------------------------------------------
 # TestInitLogging
 # ---------------------------------------------------------------------------
 

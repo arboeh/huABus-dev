@@ -1,7 +1,7 @@
 repos:
   # Ruff - Linter & Formatter (Python only)
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.14
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -11,16 +11,16 @@ repos:
 
   # MyPy - Type Checking
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.19.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         args: [--ignore-missing-imports, --check-untyped-defs]
-        additional_dependencies: ["paho-mqtt>=2.1,<2.2", types-PyYAML]
+        additional_dependencies: ["paho-mqtt>=2.1,<2.3", types-PyYAML]
         files: ^(huawei_solar_modbus_mqtt/bridge|tests)/.*\.py$
 
   # Pre-Commit Hooks - Standard Checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.5.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
         exclude: '\.md$'

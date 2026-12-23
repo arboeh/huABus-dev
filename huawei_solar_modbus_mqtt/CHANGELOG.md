@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.1] - 2026-12-23
+
+### Fixed
+
+- **Wrong energy values after a partial read** ([#52](https://github.com/arboeh/huABus/issues/52)): at night the answers from the inverter or SDongle can arrive shifted by one request, so counters received values of other registers.
+  - A cycle in which a previously read register is missing is no longer published, and the Modbus connection is rebuilt. After 3 discarded cycles in a row the reduced register set is accepted.
+  - Energy counters now have an upper limit for increases, derived from the inverter's rated power and the time since the last accepted value. Daily counters have a fixed daily maximum.
+  - The filter keeps its last values after connection errors, so the first read after an error is checked too.
+  - A rejected value that stays stable and rising for 30 minutes is adopted as the new baseline, so a wrong first value after a restart cannot block a counter for good.
+- Statistics that are already wrong in Home Assistant are not repaired.
+
+### Dependencies
+
+- **huawei-solar** 3.1.0 -> 3.2.4.
+- CI: GitHub Actions pinned to commit SHAs, pre-commit hooks updated.
+
 ## [1.14.0] - 2026-12-22
 
 ### Changed
