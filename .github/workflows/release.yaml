@@ -20,7 +20,8 @@ concurrency:
 jobs:
   release:
     # Only in the production repo; the dev repo carries this file but must not release.
-    if: github.repository == 'arboeh/huABus' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    # head_repository check: never check out and release code from a fork (CodeQL actions/untrusted-checkout).
+    if: github.repository == 'arboeh/huABus' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
