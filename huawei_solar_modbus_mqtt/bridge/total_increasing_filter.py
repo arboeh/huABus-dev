@@ -63,7 +63,7 @@ RECOVERY_SECONDS = 1800.0  # so lange muss ein abgelehnter Wert stabil bleiben
 RECOVERY_MIN_CYCLES = 5  # und so oft in Folge ankommen
 
 # Ablehnungsgründe, bei denen die Baseline selbst falsch sein kann
-_RECOVERABLE_REASONS = frozenset({"decline", "surge"})
+_RECOVERABLE_REASONS = frozenset({"decline", "surge", "absolute"})
 
 
 @dataclass
@@ -110,7 +110,7 @@ class TotalIncreasingFilter:
         }
     )
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         """
         Initialisiert den Filter.
 
@@ -122,6 +122,7 @@ class TotalIncreasingFilter:
         self._last_times: dict[str, float] = {}
         self._pending: dict[str, _PendingValue] = {}
         self._rated_power_w: float | None = None
+        self._rated_power_candidate: float | None = None
         self._filter_stats: dict[str, int] = {}
 
     def filter(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -222,14 +223,16 @@ class TotalIncreasingFilter:
         if value < 0:
             return "negative"
 
-        # Absolute Obergrenze gilt auch für den ersten Wert (keine Baseline nötig)
-        if value > ABSOLUTE_MAX_KWH:
+        last = self._last_values.get(key)
+
+        # Absolute Obergrenze gilt auch für den ersten Wert (keine Baseline nötig).
+        # Liegt die Baseline schon darüber (echte Großanlage, per Erholung übernommen),
+        # gelten nur noch die übrigen Prüfungen.
+        if value > ABSOLUTE_MAX_KWH and (last is None or last <= ABSOLUTE_MAX_KWH):
             return "absolute"
 
         if key in self.DAILY_COUNTER_KEYS:
             return "daily_cap" if value > self._daily_cap_kwh(key) else None
-
-        last = self._last_values.get(key)
 
         # Erster Wert? → Akzeptieren (Speichern passiert in filter()!)
         if last is None:
@@ -274,14 +277,22 @@ class TotalIncreasingFilter:
         return self._rejection_reason(key, value, self._clock()) is not None
 
     def _learn_rated_power(self, data: dict[str, Any]) -> None:
-        """Merkt sich die erste glaubwürdige Nennleistung (ändert sich nie)."""
+        """
+        Merkt sich die Nennleistung, sobald zwei Zyklen denselben glaubwürdigen Wert liefern.
+
+        Ein einzelner Wert könnte aus einer verschobenen Antwort stammen (Issue #52).
+        """
         if self._rated_power_w is not None:
             return
         value = data.get(RATED_POWER_KEY)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return
-        if MIN_RATED_POWER_W <= value <= MAX_RATED_POWER_W:
+        if not MIN_RATED_POWER_W <= value <= MAX_RATED_POWER_W:
+            return
+        if value == self._rated_power_candidate:
             self._rated_power_w = float(value)
+        else:
+            self._rated_power_candidate = float(value)
 
     def _power_limit_w(self, key: str) -> float:
         """Höchste für den Zähler mögliche Leistung in Watt (ohne Reserve)."""
@@ -333,7 +344,7 @@ class TotalIncreasingFilter:
         """Setzt Statistik zurück (behält last_values)."""
         self._filter_stats.clear()
 
-    def reset(self, keep_baseline: bool = False):
+    def reset(self, keep_baseline: bool = False) -> None:
         """
         Setzt den Filter zurück.
 
@@ -350,6 +361,7 @@ class TotalIncreasingFilter:
         self._last_values.clear()
         self._last_times.clear()
         self._rated_power_w = None
+        self._rated_power_candidate = None
         logger.info("🔄 Filter reset")
 
 
