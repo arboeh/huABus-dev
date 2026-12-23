@@ -1,24 +1,19 @@
-[🇬🇧 English](README.md) | 🇩🇪 **Deutsch**
+<h1>
+  <img src="images/heading.svg" alt="huABus" height="40">
+</h1>
 
-<img src="images/heading.svg" alt="huABus" height="40"/>
-
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5?logo=home-assistant)](https://www.home-assistant.io/)
-[![release](https://img.shields.io/github/v/release/arboeh/huABus?display_name=tag)](https://github.com/arboeh/huABus/releases/latest)
 [![Tests](https://github.com/arboeh/huABus/actions/workflows/ci.yaml/badge.svg)](https://github.com/arboeh/huABus/actions/workflows/ci.yaml)
+[![CodeQL](https://github.com/arboeh/huABus/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/arboeh/huABus/security/code-scanning)
 [![codecov](https://codecov.io/gh/arboeh/huABus/branch/main/graph/badge.svg)](https://codecov.io/gh/arboeh/huABus)
-[![Security](https://img.shields.io/badge/Security-Policy-blue?logo=github)](https://github.com/arboeh/huABus/blob/main/SECURITY.md)  
-[![maintained](https://img.shields.io/maintenance/yes/2026)](https://github.com/arboeh/huABus/graphs/commit-activity)
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://github.com/arboeh/huABus/blob/main/LICENSE)  
-[![aarch64](https://img.shields.io/badge/aarch64-yes-green.svg)](https://github.com/arboeh/huABus)
-[![amd64](https://img.shields.io/badge/amd64-yes-green.svg)](https://github.com/arboeh/huABus)
-[![armhf](https://img.shields.io/badge/armhf-yes-green.svg)](https://github.com/arboeh/huABus)
-[![armv7](https://img.shields.io/badge/armv7-yes-green.svg)](https://github.com/arboeh/huABus)
-[![i386](https://img.shields.io/badge/i386-yes-green.svg)](https://github.com/arboeh/huABus)
+[![release](https://img.shields.io/github/v/release/arboeh/huABus?display_name=tag)](https://github.com/arboeh/huABus/releases/latest)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://github.com/arboeh/huABus/blob/main/LICENSE)
 
 ### Huawei Solar Modbus zu Home Assistant via MQTT + Auto-Discovery
 
 **66 essenzielle Register * 80 Entitäten * optionaler MQTT-Heartbeat * 30s Polling**  
-**Changelog:** [CHANGELOG.md](huawei_solar_modbus_mqtt/CHANGELOG.md)
+**[Dokumentation](huawei_solar_modbus_mqtt/DOCS.de.md)** · **[Changelog](huawei_solar_modbus_mqtt/CHANGELOG.md)** · [English version](README.md)
+
+**Installation:** Repository `https://github.com/arboeh/huABus` in Home Assistant hinzufügen (Add-on-Store → Repositories), dann *huABus | Huawei Solar Modbus to MQTT* installieren.
 
 > **⚠️ WICHTIG: Nur EINE Modbus-Verbindung möglich**
 > Huawei-Wechselrichter erlauben **nur EINE aktive Modbus TCP-Verbindung**.
@@ -34,13 +29,13 @@
 - **Vollständiges Monitoring:** Batterie, PV (1-4), Netz (3-Phasen), Energie-Counter
 - **Abgeleitete Werte:** Hausverbrauch, Autarkie- und Eigenverbrauchsquote, PV-Leistung je String, Batterie-Laden und -Entladen getrennt
 - **Bridge-Diagnose:** Fehleranzahl, Zyklusdauer, Uptime und Batch-Modus als Diagnose-Entitäten
-- **Total Increasing Filter:** Verhindert falsche Counter-Resets in Energie-Statistiken
+- **Total Increasing Filter:** Verhindert falsche Counter-Resets und unplausible Sprünge in Energie-Statistiken
 - **Robuster Start und Betrieb:** Verbindungen zu Broker und Inverter werden mit wachsender Wartezeit wiederholt, huABus läuft bei Broker-Ausfällen weiter
 - **Auto MQTT-Konfiguration:** Nutzt automatisch Home Assistant MQTT-Zugangsdaten
 - **Batch-Modus (v1.10.1+):** Optionaler Modus für bis zu 75% schnellere Modbus-Zyklen mit automatischem Fallback und sicherem Standard-Batching.
 - **Performance-Diagnostik:** Per-Register-Timing-Analyse im DEBUG-Modus zur Engpass-Identifikation
 - **TRACE Log Level:** Ultra-detailliertes Debugging mit Modbus-Byte-Arrays
-- **Umfassende Test-Suite:** 93% Code-Coverage
+- **Umfassende Test-Suite:** 500+ Tests
 - **Performance:** ~2-5s Lesezyklus, konfigurierbares Poll-Intervall (30-60s empfohlen)
 - **Plattformübergreifend:** Alle gängigen Architekturen (aarch64, amd64, armhf, armv7, i386)
 - **Multi-Architektur:** Home-Assistant-Add-ons werden über eine explizite `build.yaml`-Basisabbildzuordnung erstellt
@@ -163,13 +158,6 @@ Beide teilen die gleiche Limitierung - nur **EINE Modbus-Verbindung**. Für glei
 ## Aktuelle Updates
 Siehe [CHANGELOG.md](huawei_solar_modbus_mqtt/CHANGELOG.md) für detaillierte Release-Notes.
 
-- **v1.14.0:** Lizenz auf AGPL-3.0-only umgestellt (Versionen bis 1.13.0 sind MIT), siehe [NOTICE](NOTICE). Bibliotheks-Update auf huawei-solar 3.1.0
-- **v1.13.0:** Abgeleitete Sensoren (Hausverbrauch, Autarkie, Eigenverbrauch, PV-Leistung je String, Batterie-Laden/-Entladen getrennt) und Bridge-Diagnose-Entitäten (Fehler, Zyklusdauer, Uptime, Batch-Modus). Keine zusätzlichen Modbus-Reads
-- **v1.12.0:** Start ohne Broker oder Wechselrichter beendet sich nicht mehr: MQTT, Modbus und Slave-ID-Erkennung werden mit Backoff wiederholt (5 s, verdoppelnd, max. 60 s). Broker-Ausfall im Betrieb überspringt den Zyklus statt zu beenden, Status `online` erst nach bestätigtem Publish, sauberes MQTT-Connect-Cleanup, `ModbusConnectionError` wird im Setup abgefangen, sauberes Beenden bei SIGTERM während des Starts
-- ✅ **v1.11.0:** Bibliotheks-Upgrade auf huawei-solar 3.0.7 (tModbus-Transport), Python >=3.12, verengtes Exception-Handling auf READ_EXCEPTIONS, `get_error_tracker()`-Accessor, Test-Abdeckung 93,23% → 93,33%, SECURITY.md aktualisiert, Abhängigkeiten geändert
-- ✅ **v1.10.4:** Modbus-Verbindungs-Timeout im setup_modbus(), verengte Exception-Handler in run_main_cycle auf explizite RECOVERABLE_EXCEPTIONS, typisierter ErrorType im Error-Tracker
-
-
 ## Lizenz
 
 huABus steht unter der GNU Affero General Public License v3.0 only (AGPL-3.0-only), siehe [LICENSE](LICENSE). Versionen bis einschließlich 1.13.0 wurden unter der MIT-Lizenz veröffentlicht.
@@ -182,3 +170,8 @@ huABus steht unter der GNU Affero General Public License v3.0 only (AGPL-3.0-onl
 **Basiert auf:** [mjaschen/huawei-solar-modbus-to-mqtt](https://github.com/mjaschen/huawei-solar-modbus-to-mqtt)  
 **Verwendet Library:** [wlcrs/huawei-solar-lib](https://github.com/wlcrs/huawei-solar-lib)  
 **Entwickelt von:** [arboeh](https://github.com/arboeh) | **Lizenz:** AGPL-3.0-only (bis 1.13.0: MIT)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo-dark.svg">
+  <img alt="AB-Logo" src="images/logo-light.svg" height="64">
+</picture>

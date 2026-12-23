@@ -53,7 +53,7 @@ INFO - Inverter: 192.168.1.100:502 (Slave ID: auto-detect)
 INFO - Trying Slave ID 0... ⏸️
 INFO - Trying Slave ID 1... ✅
 INFO - Connected (Slave ID: 1)
-INFO - Registers: 58 essential
+INFO - Registers: 66 essential
 INFO - 📊 Published - PV: 4500W | AC Out: 4200W | ...
 ```
 
@@ -76,11 +76,11 @@ INFO - 📊 Published - PV: 4500W | AC Out: 4200W | ...
   - verbessert die Kompatibilität mit Energiemanagement-Systemen (z.B. EVCC)
   - vollständig optional aktivierbar
 - **Auto MQTT-Konfiguration:** Nutzt automatisch Home Assistant MQTT Service-Zugangsdaten
-- **Schnelle Modbus TCP Verbindung** (58 Register, 2-5s Cycle-Time)
+- **Schnelle Modbus TCP Verbindung** (66 Register, 2-5s Cycle-Time)
 - **total_increasing Filter:** Verhindert falsche Counter-Resets
-  - Filtert negative Werte und Counter-Rückgänge
+  - Filtert negative Werte, Counter-Rückgänge und Anstiege über einer plausiblen Grenze
   - Keine Warmup-Phase - sofortiger Schutz
-  - Automatischer Reset bei Verbindungsfehlern
+  - Vergleichswerte bleiben bei Verbindungsfehlern erhalten
 - **Error Tracking:** Intelligente Fehler-Aggregation mit Downtime-Tracking
 - **Abgeleitete Werte:** PV-Leistung je String, Hausverbrauch, Autarkie- und Eigenverbrauchsquote, Batterie-Laden und -Entladen getrennt (aus vorhandenen Registern berechnet, keine zusätzlichen Modbus-Reads)
 - **Bridge-Diagnose:** Fehleranzahl, Zyklusdauer, Uptime und Batch-Modus als Diagnose-Entitäten
@@ -210,7 +210,7 @@ Manuell aktivieren: PV2/3/4 Details, Phasen-Ströme, detaillierte Leistungen
 **Cycle-Performance:**
 
 ```
-INFO - Essential read: 2.1s (58/58)
+INFO - Essential read: 2.1s (66/66)
 INFO - 📊 Published - PV: 4500W | AC Out: 4200W | Grid: -200W | Battery: 800W
 DEBUG - Cycle: 2.3s (Modbus: 2.1s, Transform: 0.005s, MQTT: 0.194s)
 ```
@@ -362,6 +362,10 @@ huABus bleibt aktiv, solange MQTT-Broker oder Inverter nicht erreichbar sind:
 - Langsames Setup: 30-90s für 64 Register (~500-1400ms pro Register)
 
 Wenn Sie konstant >1s pro Register sehen, deutet dies auf Netzwerk- oder Hardware-Probleme hin und nicht auf Add-on-Limitierungen.
+
+### Unvollständige Lesevorgänge
+
+Fehlt in einem Zyklus ein zuvor gelesenes Register, wird dieser Zyklus nicht veröffentlicht und die Modbus-Verbindung neu aufgebaut. Nach 3 solchen Zyklen in Folge wird die reduzierte Registermenge übernommen. Zählerwerte, die stärker steigen als plausibel (Nennleistung x Zeit seit dem letzten übernommenen Wert x Reserve), werden abgewiesen. Ein abgewiesener Wert, der 30 Minuten stabil und steigend bleibt, wird zur neuen Basis.
 
 ### Filter-Aktivität
 

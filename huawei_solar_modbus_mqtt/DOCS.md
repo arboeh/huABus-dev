@@ -53,7 +53,7 @@ INFO - Inverter: 192.168.1.100:502 (Slave ID: auto-detect)
 INFO - Trying Slave ID 0... ⏸️
 INFO - Trying Slave ID 1... ✅
 INFO - Connected (Slave ID: 1)
-INFO - Registers: 58 essential
+INFO - Registers: 66 essential
 INFO - 📊 Published - PV: 4500W | AC Out: 4200W | ...
 ```
 
@@ -73,11 +73,11 @@ INFO - 📊 Published - PV: 4500W | AC Out: 4200W | ...
 
 - **Automatic Slave ID Detection:** Tries common values (0, 1, 2, 100) automatically
 - **Auto MQTT Configuration:** Uses Home Assistant MQTT Service credentials automatically
-- **Fast Modbus TCP connection** (58 essential registers, 2-5s cycle time)
+- **Fast Modbus TCP connection** (66 essential registers, 2-5s cycle time)
 - **total_increasing Filter:** Prevents false counter resets
-  - Filters negative values and counter decreases
+  - Filters negative values, counter decreases and increases above a plausible limit
   - No warmup phase - immediate protection
-  - Automatic reset on connection errors
+  - Keeps its last values across connection errors
 - **Error Tracking:** Intelligent error aggregation with downtime tracking
 - **Derived values:** PV power per string, house consumption, autarky and self-consumption ratio, battery charge/discharge split (computed from existing registers, no extra Modbus reads)
 - **Bridge diagnostics:** error count, cycle duration, uptime and batch mode as diagnostic entities
@@ -195,7 +195,7 @@ Enable manually: PV2/3/4 details, phase currents, detailed powers
 **Cycle performance:**
 
 ```
-INFO - Essential read: 2.1s (58/58)
+INFO - Essential read: 2.1s (66/66)
 INFO - 📊 Published - PV: 4500W | AC Out: 4200W | Grid: -200W | Battery: 800W
 DEBUG - Cycle: 2.3s (Modbus: 2.1s, Transform: 0.005s, MQTT: 0.194s)
 ```
@@ -347,6 +347,10 @@ huABus keeps running while the MQTT broker or the inverter is unavailable:
 - Slow setup: 30-90s for 64 registers (~500-1400ms per register)
 
 If you consistently see >1s per register, this indicates network or hardware issues rather than add-on limitations.
+
+### Incomplete Reads
+
+If a register that was read before is missing in a cycle, that cycle is not published and the Modbus connection is rebuilt. After 3 such cycles in a row, the reduced register set is accepted. Energy counters that rise more than plausible (rated power x time since the last accepted value x reserve) are rejected. A rejected value that stays stable and rising for 30 minutes becomes the new baseline.
 
 ### Filter Activity
 
