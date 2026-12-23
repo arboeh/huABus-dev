@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.2] - 2026-12-23
+
+### Fixed
+
+- A counter above the fixed 10 GWh limit is no longer rejected for good: if it stays stable and rising for 30 minutes it is adopted.
+- The inverter's rated power is only used for the limits after two cycles delivered the same value, so one shifted answer right after the start cannot set wrong limits.
+
 ## [1.14.1] - 2026-12-23
 
 ### Fixed

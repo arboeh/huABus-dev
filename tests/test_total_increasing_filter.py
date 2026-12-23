@@ -37,6 +37,12 @@ class FakeClock:
         self.now += seconds
 
 
+def learn_rated_power(instance: TotalIncreasingFilter, watts: int = RATED_10_KW) -> None:
+    """Die Nennleistung gilt erst, wenn zwei Zyklen denselben Wert liefern."""
+    instance.filter({"rated_power": watts})
+    instance.filter({"rated_power": watts})
+
+
 @pytest.fixture
 def clock() -> FakeClock:
     return FakeClock()
@@ -382,15 +388,30 @@ class TestSurgeLimit:
 
         assert timed_filter.filter({"rated_power": 5, key: 1050.0})[key] == 1050.0
 
-    def test_first_plausible_rated_power_wins(self, timed_filter, clock):
+    def test_learned_rated_power_is_kept(self, timed_filter, clock):
         """rated_power ändert sich nie: ein späterer, anderer Wert ist eine Fehllesung."""
         key = "energy_yield_accumulated"
-        timed_filter.filter({"rated_power": RATED_10_KW, key: 1000.0})
+        learn_rated_power(timed_filter)
+        timed_filter.filter({key: 1000.0})
         clock.advance(30)
 
         result = timed_filter.filter({"rated_power": 330_000, key: 1050.0})
 
         assert result[key] == 1000.0
+
+    def test_single_rated_power_value_is_not_trusted(self, timed_filter, clock):
+        """Verschobener Wert im ersten Zyklus (Issue #52) wird nicht zur Grenze."""
+        key = "energy_yield_accumulated"
+        timed_filter.filter({"rated_power": 1_200, key: 1000.0})
+        clock.advance(30)
+
+        assert timed_filter.filter({"rated_power": RATED_10_KW, key: 1001.0})[key] == 1001.0
+        assert timed_filter._rated_power_w is None
+
+        clock.advance(30)
+        timed_filter.filter({"rated_power": RATED_10_KW, key: 1001.5})
+
+        assert timed_filter._rated_power_w == RATED_10_KW
 
     def test_equal_value_is_always_accepted(self, timed_filter, clock):
         key = "energy_grid_exported"
@@ -460,6 +481,7 @@ class TestDailyCounters:
 
     def test_daily_value_above_cap_without_baseline_is_removed(self, timed_filter):
         """Cap bei 10 kW: 10 kW x 24 h x Reserve 2 = 480 kWh."""
+        learn_rated_power(timed_filter)
         result = timed_filter.filter({"rated_power": RATED_10_KW, "energy_yield_day": 500.0})
 
         assert "energy_yield_day" not in result
@@ -475,6 +497,7 @@ class TestDailyCounters:
     @pytest.mark.parametrize(("value", "passes"), [(900.0, True), (1000.0, False)])
     def test_battery_daily_cap_uses_battery_factor(self, timed_filter, value, passes):
         """Batterie bei 10 kW: 20 kW x 24 h x Reserve 2 = 960 kWh."""
+        learn_rated_power(timed_filter)
         result = timed_filter.filter({"rated_power": RATED_10_KW, "battery_charge_day": value})
 
         assert ("battery_charge_day" in result) is passes
@@ -496,6 +519,7 @@ class TestBaselineHandling:
     """reset(keep_baseline=True) für Verbindungsfehler, reset() für alles."""
 
     def test_keep_baseline_keeps_last_values(self, timed_filter):
+        learn_rated_power(timed_filter)
         timed_filter.filter({"rated_power": RATED_10_KW, "energy_grid_exported": 5000.0})
 
         timed_filter.reset(keep_baseline=True)
@@ -584,6 +608,28 @@ class TestRecovery:
 
         assert published[:-1] == [0.0] * (cycles - 1)
         assert published[-1] == values[-1]
+
+    def test_counter_above_absolute_limit_is_adopted_after_stable_period(self, timed_filter, clock):
+        """Echte Großanlage über der festen Grenze blockiert nicht dauerhaft."""
+        start = ABSOLUTE_MAX_KWH + 500.0
+        cycles = int(RECOVERY_SECONDS / self.STEP_S) + 1
+        values = [start + 0.01 * i for i in range(cycles)]
+        published = []
+        for value in values:
+            clock.advance(self.STEP_S)
+            published.append(timed_filter.filter({self.KEY: value}).get(self.KEY))
+
+        assert published[:-1] == [None] * (cycles - 1)
+        assert published[-1] == values[-1]
+        clock.advance(self.STEP_S)
+        assert timed_filter.filter({self.KEY: values[-1] + 0.01})[self.KEY] == values[-1] + 0.01
+
+    def test_short_glitch_above_absolute_limit_is_never_adopted(self, timed_filter, clock):
+        timed_filter.filter({"rated_power": RATED_10_KW, self.KEY: 8149.85})
+
+        published = self._feed(timed_filter, clock, [ABSOLUTE_MAX_KWH + 1] * (RECOVERY_MIN_CYCLES + 3))
+
+        assert published == [8149.85] * (RECOVERY_MIN_CYCLES + 3)
 
     def test_short_glitch_is_never_adopted(self, timed_filter, clock):
         timed_filter.filter({"rated_power": RATED_10_KW, self.KEY: 8149.85})
