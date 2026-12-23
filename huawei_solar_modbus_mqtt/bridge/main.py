@@ -79,6 +79,12 @@ logging.addLevelName(TRACE, "TRACE")
 MODBUS_CONNECT_TIMEOUT = 15
 MQTT_RETRY_DELAY = 10  # seconds to wait after a failed MQTT publish before the next cycle
 
+# Issue #52: a cycle in which a previously read register is missing is discarded and the
+# connection is rebuilt. After this many discarded cycles in a row the register is treated as
+# permanently gone (new comparison set) so the bridge never blocks for good.
+MAX_INCOMPLETE_CYCLES = 3
+MAX_LOGGED_MISSING_REGISTERS = 10
+
 
 class _TraceLogger(logging.Logger):
     """Logger subclass adding a trace() method at level 5."""
@@ -134,6 +140,8 @@ class _BridgeState:
     cycle_count: int = 0
     start_time: float = field(default_factory=time.monotonic)  # Monotonic-Startzeit, für bridge_uptime
     batch_mode: BatchMode = "sequential"  # gesetzt in read_registers(), für bridge_batch_mode
+    seen_registers: frozenset[str] = frozenset()  # Register, die bisher gelesen wurden (Issue #52)
+    incomplete_cycles: int = 0  # verworfene Zyklen in Folge wegen fehlender Register
 
     async def publish_status(self, status: str, topic: str) -> None:
         if self.config is not None:
@@ -526,6 +534,71 @@ def is_modbus_exception(exc: Exception) -> bool:
     return isinstance(exc, MODBUS_EXCEPTIONS)
 
 
+async def _reconnect_modbus(client: AsyncHuaweiSolarClient) -> None:
+    """Rebuild the TCP connection to the inverter.
+
+    After an incomplete read the answers may be offset by one request (Issue #52):
+    the inverter or dongle answers with the right transaction id but the content of
+    another register. A fresh connection drops all pending answers. A failed
+    reconnect is not fatal: the library reconnects on the next request.
+    """
+    try:
+        await asyncio.wait_for(client.disconnect(), timeout=MODBUS_CONNECT_TIMEOUT)
+        await asyncio.wait_for(client.connect(), timeout=MODBUS_CONNECT_TIMEOUT)
+        logger.info("🔌 Modbus connection re-established after incomplete read")
+    except TimeoutError:
+        logger.warning("⚠️ Modbus reconnect timed out after %ds, next request reconnects", MODBUS_CONNECT_TIMEOUT)
+    except (OSError, ModbusConnectionError, ConnectionException, ConnectionInterruptedException) as e:
+        logger.warning("⚠️ Modbus reconnect failed (%s), next request reconnects", e)
+
+
+async def _is_read_complete(client: AsyncHuaweiSolarClient, data: dict[str, Any]) -> bool:
+    """Check that every register read before is also in this cycle's data (Issue #52).
+
+    A cycle with fewer registers than before means single reads failed. Publishing
+    it would mix good values with defaults (missing keys become 0 in Home Assistant)
+    and, if the answers were shifted, with wrong values. The cycle is discarded and
+    the connection rebuilt. Registers that never answered (models without battery or
+    meter) are not in ``seen_registers`` and never block. After
+    ``MAX_INCOMPLETE_CYCLES`` discarded cycles in a row the smaller set is accepted.
+
+    Returns:
+        True if the cycle may be processed, False if it was discarded.
+    """
+    missing = sorted(_state.seen_registers - frozenset(data))
+
+    if not missing:
+        _state.incomplete_cycles = 0
+        _state.seen_registers = _state.seen_registers | frozenset(data)
+        return True
+
+    shown = ", ".join(missing[:MAX_LOGGED_MISSING_REGISTERS])
+    if len(missing) > MAX_LOGGED_MISSING_REGISTERS:
+        shown += ", ..."
+
+    _state.incomplete_cycles += 1
+    if _state.incomplete_cycles > MAX_INCOMPLETE_CYCLES:
+        logger.warning(
+            "⚠️ %d registers still missing after %d discarded cycles (%s), accepting the reduced set",
+            len(missing),
+            MAX_INCOMPLETE_CYCLES,
+            shown,
+        )
+        _state.seen_registers = frozenset(data)
+        _state.incomplete_cycles = 0
+        return True
+
+    logger.warning(
+        "⚠️ Incomplete read: %d registers missing (%s), cycle discarded (%d/%d)",
+        len(missing),
+        shown,
+        _state.incomplete_cycles,
+        MAX_INCOMPLETE_CYCLES,
+    )
+    await _reconnect_modbus(client)
+    return False
+
+
 async def main_once(client: AsyncHuaweiSolarClient, config: ConfigManager, cycle_num: int) -> bool:
     """Execute a single read-transform-filter-publish cycle.
 
@@ -539,7 +612,7 @@ async def main_once(client: AsyncHuaweiSolarClient, config: ConfigManager, cycle
 
     Returns:
         True if data was read and confirmed by the broker, False if the
-        read returned no data (nothing published).
+        read returned no data or was incomplete (nothing published).
 
     Raises:
         TimeoutError: On Modbus read timeout.
@@ -572,6 +645,10 @@ async def main_once(client: AsyncHuaweiSolarClient, config: ConfigManager, cycle
 
     if not data:
         logger.warning("⚠️ No data")
+        return False
+
+    # === PHASE 1b: Vollständigkeit (Issue #52) ===
+    if not await _is_read_complete(client, data):
         return False
 
     # === PHASE 2: Transform ===
@@ -816,7 +893,7 @@ async def _maybe_reset_on_error(e: BaseException, config: ConfigManager) -> bool
         error_type: ErrorType = "timeout" if isinstance(e, TimeoutError) else "connection_interrupted"
         _error_tracker.track_error(error_type, str(e))
         await _state.publish_status("offline", config.mqtt_topic)
-        reset_filter()
+        reset_filter(keep_baseline=True)
         logger.debug("Filter reset due to timeout/interruption: %s", type(e).__name__)
         await asyncio.sleep(10)
         return True
@@ -827,7 +904,7 @@ async def _maybe_reset_on_error(e: BaseException, config: ConfigManager) -> bool
         )
         _error_tracker.track_error(conn_error_type, str(e))
         await _state.publish_status("offline", config.mqtt_topic)
-        reset_filter()
+        reset_filter(keep_baseline=True)
         logger.debug("Filter reset due to connection error: %s", type(e).__name__)
         await asyncio.sleep(10)
         return True
@@ -835,7 +912,7 @@ async def _maybe_reset_on_error(e: BaseException, config: ConfigManager) -> bool
     if MODBUS_EXCEPTIONS and isinstance(e, MODBUS_EXCEPTIONS):
         _error_tracker.track_error("modbus_exception", str(e))
         await _state.publish_status("offline", config.mqtt_topic)
-        reset_filter()
+        reset_filter(keep_baseline=True)
         logger.debug("Filter reset due to modbus exception")
         await asyncio.sleep(10)
         return True
@@ -865,7 +942,7 @@ async def run_main_cycle(client: AsyncHuaweiSolarClient, config: ConfigManager, 
             return
         logger.error("❌ Recoverable error not handled: %s", e, exc_info=True)
         await _state.publish_status("offline", config.mqtt_topic)
-        reset_filter()
+        reset_filter(keep_baseline=True)
         await asyncio.sleep(10)
         return
 

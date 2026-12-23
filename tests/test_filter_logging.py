@@ -7,7 +7,7 @@
 
 import logging
 
-from bridge.total_increasing_filter import get_filter
+from bridge.total_increasing_filter import TotalIncreasingFilter, get_filter
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -82,3 +82,46 @@ class TestFilterLogging:
         )
 
         assert caplog.text.count("🛡️") >= 2 or caplog.text.count("FILTERED") >= 2
+
+    def test_surge_logs_reason_and_both_values(self, caplog):
+        """Sprung nach oben (Issue #52): Grund, abgelehnter Wert und Baseline stehen im Log."""
+        caplog.set_level(logging.WARNING)
+        instance = _setup_filter_with_baseline("energy_grid_accumulated", 8149.85)
+
+        caplog.clear()
+        instance.filter({"energy_grid_accumulated": 20336.14})
+
+        assert "FILTERED (surge)" in caplog.text
+        assert "20336.14" in caplog.text
+        assert "8149.85" in caplog.text
+
+    def test_value_without_baseline_logs_removal(self, caplog):
+        """Erster Wert über der absoluten Grenze wird entfernt und geloggt."""
+        caplog.set_level(logging.WARNING)
+        instance = get_filter()
+
+        instance.filter({"energy_yield_accumulated": 17978407.48 * 10})
+
+        assert "FILTERED (absolute)" in caplog.text
+        assert "removed" in caplog.text
+
+    def test_recovered_baseline_is_logged(self, caplog):
+        """Die Übernahme einer neuen Baseline fällt im Log auf."""
+        caplog.set_level(logging.WARNING)
+        now = [1000.0]
+        instance = TotalIncreasingFilter(clock=lambda: now[0])
+        instance.filter({"energy_grid_accumulated": 20336.14})
+
+        for i in range(70):
+            now[0] += 30.0
+            instance.filter({"energy_grid_accumulated": 8149.85 + 0.01 * i})
+
+        assert "RECOVERED" in caplog.text
+
+    def test_reset_keep_baseline_logs_info(self, caplog):
+        caplog.set_level(logging.INFO)
+        instance = get_filter()
+
+        instance.reset(keep_baseline=True)
+
+        assert "baseline kept" in caplog.text

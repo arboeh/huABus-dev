@@ -3,4 +3,4 @@
 
 # huawei_solar_modbus_mqtt/bridge/version.py
 
-version = "1.14.0"
+version = "1.14.1"

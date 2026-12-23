@@ -234,3 +234,37 @@ class TestRestartScenarios:
         assert float(morning_value) > float(evening_value)
         assert filtered["energy_grid_exported"] == morning_value
         assert (float(morning_value) - float(evening_value)) < 50.0
+
+
+# ---------------------------------------------------------------------------
+# TestErrorResetKeepsBaseline (Issue #52)
+# ---------------------------------------------------------------------------
+
+
+class TestErrorResetKeepsBaseline:
+    """Fehler-Reset der Bridge behält die Baseline: Lücken werden weiter gefüllt, Sprünge gefiltert."""
+
+    @pytest.mark.asyncio
+    async def test_missing_key_still_filled_after_error_reset(self):
+        """Nach einem Verbindungsfehler fehlt ein Zähler im ersten Zyklus: Baseline füllt ihn."""
+        instance = get_filter()
+        instance.filter({"energy_grid_exported": 9799.50, "energy_yield_accumulated": 18052.68})
+
+        reset_filter(keep_baseline=True)
+        result = instance.filter({"energy_yield_accumulated": 18053.20})
+
+        assert result["energy_grid_exported"] == 9799.50
+        assert result["energy_yield_accumulated"] == 18053.20
+
+    @pytest.mark.asyncio
+    async def test_shifted_first_cycle_after_error_reset_is_filtered(self):
+        """Verschobene Werte im ersten Zyklus nach dem Aufwachen erreichen MQTT nicht."""
+        instance = get_filter()
+        instance.filter({"energy_grid_accumulated": 8149.85, "energy_yield_accumulated": 29415.14})
+
+        reset_filter(keep_baseline=True)
+        result = instance.filter({"energy_grid_accumulated": 20336.14, "energy_yield_accumulated": 17978407.48})
+
+        assert result["energy_grid_accumulated"] == 8149.85
+        assert result["energy_yield_accumulated"] == 29415.14
+        assert instance.get_stats() == {"energy_grid_accumulated": 1, "energy_yield_accumulated": 1}
